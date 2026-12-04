@@ -80,6 +80,7 @@ jobs:
 
       - name: Bump deploy file
         run: |
+          git checkout -- app/chart/values.yaml
           yq -i '.spec.source.targetRevision = "${{ steps.version.outputs.value }}"' "$DEPLOY_FILE"
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
