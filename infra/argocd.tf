@@ -24,23 +24,18 @@ resource "helm_release" "argocd_apps" {
 
   values = [yamlencode({
     applications = {
-      kuber-practice-app = {
+      root = {
         namespace = "argocd"
         project = "default"
         source = {
           repoURL = "https://github.com/kirooha/tf_helm.git"
           targetRevision = "main"
-          path = "chart"
-          helm = {
-            valuesObject = {
-              postgres = { host = google_sql_database_instance.postgres.private_ip_address }
-              redis = { host = "${google_redis_instance.redis.host}:${google_redis_instance.redis.port}" }
-            }
-          }
+          path = "deploy/envs/${var.env}"
+          directory = { recurse = true }
         }
         destination = {
           server = "https://kubernetes.default.svc"
-          namespace = "default"
+          namespace = "argocd"
         }
         syncPolicy = {
           automated = { prune = true, selfHeal = true }
@@ -49,5 +44,5 @@ resource "helm_release" "argocd_apps" {
     }
   })]
 
-  depends_on = [helm_release.argocd]
+  depends_on = [helm_release.argocd, helm_release.external_secrets]
 }

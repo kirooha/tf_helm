@@ -39,3 +39,16 @@ output "db_password" {
   value = random_password.db.result
   sensitive = true
 }
+
+output "registry_url" {
+  description = "Artifact Registry base address for images and charts"
+  value = "${google_artifact_registry_repository.app.location}-docker.pkg.dev/${google_artifact_registry_repository.app.project}/${google_artifact_registry_repository.app.repository_id}"
+}
+
+output "ci_workload_identity_provider" {
+  value = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "ci_service_account" {
+  value = google_service_account.ci.email
+}

@@ -1,0 +1,89 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: europe-west1-docker.pkg.dev/my-new-project-467616/kuber-practice-app
+  REGISTRY_HOST: europe-west1-docker.pkg.dev
+  DEPLOY_FILE: deploy/envs/dev/kuber-practice-app.yaml
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute version
+        id: version
+        run: echo "value=1.$(date -u +%Y%m%d).${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to GCP (WIF)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Docker login
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY_HOST }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push app image
+        id: app
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          file: app/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.REGISTRY }}/kuber_practice_app:${{ steps.version.outputs.value }}
+
+      - name: Build and push cronjob image
+        id: cron
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          file: app/Dockerfile.redis
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.REGISTRY }}/kuber_practice_app_redis:${{ steps.version.outputs.value }}
+
+      - name: Write digests into chart (CI workspace only)
+        run: |
+          yq -i '.image.digest = "${{ steps.app.outputs.digest }}" |
+                 .cronJobImage.digest = "${{ steps.cron.outputs.digest }}"' app/chart/values.yaml
+
+      - name: Package and push chart
+        run: |
+          echo "${{ steps.auth.outputs.access_token }}" | \
+            helm registry login "$REGISTRY_HOST" -u oauth2accesstoken --password-stdin
+          helm package app/chart --version "${{ steps.version.outputs.value }}" --destination "$RUNNER_TEMP"
+          helm push "$RUNNER_TEMP/kuber-practice-app-${{ steps.version.outputs.value }}.tgz" "oci://$REGISTRY/charts"
+
+      - name: Bump deploy file
+        run: |
+          yq -i '.spec.source.targetRevision = "${{ steps.version.outputs.value }}"' "$DEPLOY_FILE"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$DEPLOY_FILE"
+          git commit -m "chore(deploy/dev): bump kuber-practice-app to ${{ steps.version.outputs.value }}"
+          git pull --rebase origin main
+          git push origin HEAD:main

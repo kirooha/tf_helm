@@ -6,6 +6,10 @@ resource "google_container_cluster" "gke" {
   initial_node_count = 1
 
   deletion_protection = false
+
+  workload_identity_config {
+    workload_pool = "${var.project_id}.svc.id.goog"
+  }
 }
 
 resource "google_container_node_pool" "primary" {
@@ -20,13 +24,9 @@ resource "google_container_node_pool" "primary" {
     oauth_scopes = [
       "https://www.googleapis.com/auth/cloud-platform"
     ]
+
+    workload_metadata_config {
+      mode = "GKE_METADATA"
+    }
   }
-}
-
-data "google_project" "project" {}
-
-resource "google_project_iam_member" "gcr_pull" {
-  project = data.google_project.project.project_id
-  role    = "roles/storage.objectViewer"
-  member  = "serviceAccount:${data.google_project.project.number}-compute@developer.gserviceaccount.com"
 }

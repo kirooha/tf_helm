@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-kuber-practice-app-oci
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: "helm"
+  name: "kuber-practice-app-oci"
+  url: "europe-west1-docker.pkg.dev/my-new-project-467616/kuber-practice-app/charts"
+  enableOCI: "true"

@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kuber-practice-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: europe-west1-docker.pkg.dev/my-new-project-467616/kuber-practice-app/charts
+    chart: kuber-practice-app
+    targetRevision: 0.0.0
+    helm:
+      valuesObject:
+        envVars:
+          APP_DB_USER: kuber-practice-app-user
+          APP_DB_NAME: kuber-practice-app-db
+        externalSecrets:
+          data:
+            APP_DB_HOST: { key: cloudsql-kuber-practice-app-postgres-private-host }
+            APP_DB_PASSWORD: { key: cloudsql-kuber-practice-app-postgres-kuber-practice-app-user-password }
+            APP_REDIS_HOST: { key: memorystore-kuber-practice-app-redis-host }
+            APP_REDIS_PASSWORD: { key: memorystore-kuber-practice-app-redis-auth }
+            APP_API_KEY: { key: kuber-practice-app-api-key }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
